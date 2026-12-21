@@ -1,0 +1,47 @@
+spring:
+  application:
+    name: organizze-assistent
+  docker:
+    compose:
+      lifecycle-management: start_only
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+      password: ${REDIS_PASSWORD:}
+  ai:
+#    openai:
+#      api-key: ${OPENAI_API_KEY:}
+#      chat:
+#        model: gpt-6-luna
+#        reasoning-effort: NONE
+#        response-format:
+#          type: TEXT
+#        temperature: 0.8
+    ollama:
+      base-url: ${OLLAMA_BASE_URL:http://localhost:11434}
+      chat:
+        model: qwen3.5:4b
+    mcp:
+      client:
+        type: SYNC
+        initialized: true
+        streamable-http:
+          connections:
+            organizze:
+              url: https://mcp.organizze.com.br
+              endpoint: /mcp
+        authorization:
+          dynamic-client-registration:
+            enabled: true
+            allow-loopback-addresses: ${ORGANIZZE_OAUTH_ALLOW_LOOPBACK:false}
+
+organizze:
+  oauth:
+    registration-id: organizze
+    mcp-server-url: https://mcp.organizze.com.br/mcp
+    client-name: organizze-assistent
+    redirect-uri: ${ORGANIZZE_OAUTH_REDIRECT_URI:http://localhost:8080/login/oauth2/code/organizze}
+    scopes:
+      - organizze.write.safe
+    principal-name: anonymousUser
