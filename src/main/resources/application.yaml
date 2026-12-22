@@ -1,47 +1,54 @@
 spring:
   application:
-    name: organizze-assistent
-  docker:
-    compose:
-      lifecycle-management: start_only
-  data:
-    redis:
-      host: ${REDIS_HOST:localhost}
-      port: ${REDIS_PORT:6379}
-      password: ${REDIS_PASSWORD:}
+    name: organizze-assistant
+  datasource:
+    url: ${POSTGRES_URL:jdbc:postgresql://localhost:5432/organizze}
+    username: ${POSTGRES_USER:organizze}
+    password: ${POSTGRES_PASSWORD:organizze}
+  sql:
+    init:
+      # Always run src/main/resources/schema.sql on startup (idempotent via IF NOT EXISTS)
+      mode: always
   ai:
-#    openai:
-#      api-key: ${OPENAI_API_KEY:}
-#      chat:
-#        model: gpt-6-luna
-#        reasoning-effort: NONE
-#        response-format:
-#          type: TEXT
-#        temperature: 0.8
     ollama:
+      # Base URL of the local or remote Ollama server
       base-url: ${OLLAMA_BASE_URL:http://localhost:11434}
       chat:
+        # Ollama model used to interpret purchase payloads and call Organizze MCP tools
         model: qwen3.5:4b
     mcp:
       client:
+        # Use synchronous MCP clients (required by mcp-client-security-spring-boot)
         type: SYNC
-        initialized: true
+        # Defer MCP server connection until the first tool call (allows startup before OAuth login)
+        initialized: false
         streamable-http:
           connections:
+            # Named MCP connection; must match organizze.oauth.registration-id
             organizze:
+              # Base URL of the Organizze remote MCP server (combined with endpoint below)
               url: https://mcp.organizze.com.br
+              # Streamable HTTP MCP endpoint path (final URL: https://mcp.organizze.com.br/mcp)
               endpoint: /mcp
         authorization:
           dynamic-client-registration:
+            # Enable automatic OAuth 2.0 Dynamic Client Registration (DCR)
             enabled: true
+            # Allow localhost/127.0.0.1 redirect/server URLs during local development only
             allow-loopback-addresses: ${ORGANIZZE_OAUTH_ALLOW_LOOPBACK:false}
 
 organizze:
   oauth:
+    # OAuth2 client registration ID (matches the MCP connection name above)
     registration-id: organizze
+    # Full Organizze MCP URL used for OAuth metadata discovery (/.well-known/*)
     mcp-server-url: https://mcp.organizze.com.br/mcp
-    client-name: organizze-assistent
+    # Display name registered with Organizze during DCR (shown under Connected Apps)
+    client-name: organizze-assistant
+    # OAuth2 callback URL sent during DCR and after login approval
     redirect-uri: ${ORGANIZZE_OAUTH_REDIRECT_URI:http://localhost:8080/login/oauth2/code/organizze}
+    # OAuth scopes requested from Organizze (organizze.write.safe allows safe expense creation)
     scopes:
       - organizze.write.safe
+    # Fixed principal name used to store/load the single authorized token in PostgreSQL
     principal-name: anonymousUser

@@ -8,7 +8,7 @@ import org.springframework.ai.mcp.customizer.McpClientCustomizer;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
-import org.springframework.data.redis.core.StringRedisTemplate;
+import org.springframework.jdbc.core.JdbcOperations;
 import org.springframework.security.authentication.AnonymousAuthenticationToken;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
@@ -16,6 +16,7 @@ import org.springframework.security.config.annotation.web.configurers.AbstractHt
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.authority.AuthorityUtils;
 import org.springframework.security.oauth2.client.AuthorizedClientServiceOAuth2AuthorizedClientManager;
+import org.springframework.security.oauth2.client.JdbcOAuth2AuthorizedClientService;
 import org.springframework.security.oauth2.client.OAuth2AuthorizedClient;
 import org.springframework.security.oauth2.client.OAuth2AuthorizedClientManager;
 import org.springframework.security.oauth2.client.OAuth2AuthorizedClientProvider;
@@ -36,16 +37,15 @@ public class OrganizzeOAuthConfig {
 
 	@Bean
 	McpClientRegistrationRepository mcpClientRegistrationRepository(
-			StringRedisTemplate redisTemplate, JsonMapper jsonMapper) {
-		return new RedisMcpClientRegistrationRepository(redisTemplate, jsonMapper);
+			JdbcOperations jdbcOperations, JsonMapper jsonMapper) {
+		return new JdbcMcpClientRegistrationRepository(jdbcOperations, jsonMapper);
 	}
 
 	@Bean
 	OAuth2AuthorizedClientService oauth2AuthorizedClientService(
-			StringRedisTemplate redisTemplate,
-			ClientRegistrationRepository clientRegistrationRepository,
-			JsonMapper jsonMapper) {
-		return new RedisOAuth2AuthorizedClientService(redisTemplate, clientRegistrationRepository, jsonMapper);
+			JdbcOperations jdbcOperations,
+			ClientRegistrationRepository clientRegistrationRepository) {
+		return new JdbcOAuth2AuthorizedClientService(jdbcOperations, clientRegistrationRepository);
 	}
 
 	@Bean

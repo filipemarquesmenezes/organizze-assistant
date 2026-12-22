@@ -20,7 +20,7 @@ public class OrganizzeOAuthProperties {
 	/**
 	 * Client name sent during Dynamic Client Registration (DCR).
 	 */
-	private String clientName = "organizze-assistent";
+	private String clientName = "organizze-assistant";
 
 	/**
 	 * Redirect URI registered with Organizze during DCR.

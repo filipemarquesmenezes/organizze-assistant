@@ -1,18 +1,21 @@
 services:
-  redis:
-    image: redis:7-alpine
-    container_name: organizze-redis
+  postgres:
+    image: postgres:17-alpine
+    container_name: organizze-postgres
     restart: unless-stopped
+    environment:
+      POSTGRES_DB: organizze
+      POSTGRES_USER: organizze
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-organizze}
     ports:
-      - "6379:6379"
-    command: ["redis-server", "--appendonly", "yes"]
+      - "5432:5432"
     volumes:
-      - redis-data:/data
+      - postgres-data:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD", "redis-cli", "ping"]
+      test: ["CMD-SHELL", "pg_isready -U organizze -d organizze"]
       interval: 5s
       timeout: 3s
       retries: 5
 
 volumes:
-  redis-data:
+  postgres-data:

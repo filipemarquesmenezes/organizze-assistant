@@ -1,13 +1,14 @@
 package com.fmenezes.organizze_assistent.oauth;
 
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Consumer;
 
 import org.jspecify.annotations.Nullable;
 import org.springaicommunity.mcp.security.client.sync.oauth2.registration.McpClientRegistrationRepository;
-import org.springframework.data.redis.core.StringRedisTemplate;
+import org.springframework.jdbc.core.JdbcOperations;
 import org.springframework.security.oauth2.client.registration.ClientRegistration;
 import org.springframework.security.oauth2.core.AuthorizationGrantType;
 import org.springframework.security.oauth2.core.ClientAuthenticationMethod;
@@ -15,74 +16,73 @@ import org.springframework.util.Assert;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * {@link McpClientRegistrationRepository} backed by Redis using JSON serialization.
+ * Minimal JDBC-backed {@link McpClientRegistrationRepository} so DCR client metadata
+ * persists alongside Spring Security's {@code JdbcOAuth2AuthorizedClientService}.
  */
-public class RedisMcpClientRegistrationRepository implements McpClientRegistrationRepository {
+public class JdbcMcpClientRegistrationRepository implements McpClientRegistrationRepository {
 
-	static final String KEY_PREFIX = "organizze:oauth:registration:";
-
-	private final StringRedisTemplate redisTemplate;
+	private final JdbcOperations jdbcOperations;
 
 	private final JsonMapper jsonMapper;
 
-	public RedisMcpClientRegistrationRepository(StringRedisTemplate redisTemplate, JsonMapper jsonMapper) {
-		Assert.notNull(redisTemplate, "redisTemplate cannot be null");
-		Assert.notNull(jsonMapper, "jsonMapper cannot be null");
-		this.redisTemplate = redisTemplate;
+	public JdbcMcpClientRegistrationRepository(JdbcOperations jdbcOperations, JsonMapper jsonMapper) {
+		this.jdbcOperations = jdbcOperations;
 		this.jsonMapper = jsonMapper;
 	}
 
 	@Override
 	public @Nullable ClientRegistration findByRegistrationId(String registrationId) {
 		Assert.hasText(registrationId, "registrationId cannot be empty");
-		StoredClientRegistration stored = loadStored(registrationId);
-		return stored != null ? toClientRegistration(stored) : null;
+		List<StoredRow> rows = this.jdbcOperations.query(
+				"SELECT resource_id, registration_json FROM mcp_client_registration WHERE registration_id = ?",
+				(rs, i) -> new StoredRow(rs.getString("resource_id"), rs.getString("registration_json")),
+				registrationId);
+		if (rows.isEmpty()) {
+			return null;
+		}
+		StoredRegistration stored = this.jsonMapper.readValue(rows.getFirst().json(), StoredRegistration.class);
+		return toClientRegistration(stored);
 	}
 
 	@Override
 	public void addClientRegistration(ClientRegistration clientRegistration, @Nullable String resourceId) {
 		Assert.notNull(clientRegistration, "clientRegistration cannot be null");
-		StoredClientRegistration stored = toStored(clientRegistration, resourceId);
-		String json = this.jsonMapper.writeValueAsString(stored);
-		this.redisTemplate.opsForValue().set(key(clientRegistration.getRegistrationId()), json);
+		String json = this.jsonMapper.writeValueAsString(toStored(clientRegistration));
+		String id = clientRegistration.getRegistrationId();
+		int updated = this.jdbcOperations.update(
+				"UPDATE mcp_client_registration SET resource_id = ?, registration_json = ?, updated_at = CURRENT_TIMESTAMP WHERE registration_id = ?",
+				resourceId, json, id);
+		if (updated == 0) {
+			this.jdbcOperations.update(
+					"INSERT INTO mcp_client_registration (registration_id, resource_id, registration_json) VALUES (?, ?, ?)",
+					id, resourceId, json);
+		}
 	}
 
 	@Override
 	public void updateClientRegistration(String registrationId,
 			Consumer<ClientRegistration.Builder> clientRegistrationConsumer) {
-		Assert.hasText(registrationId, "registrationId cannot be empty");
-		Assert.notNull(clientRegistrationConsumer, "clientRegistrationConsumer cannot be null");
-		StoredClientRegistration existing = loadStored(registrationId);
+		ClientRegistration existing = findByRegistrationId(registrationId);
 		if (existing == null) {
 			return;
 		}
-		ClientRegistration.Builder builder = ClientRegistration.withClientRegistration(toClientRegistration(existing));
+		ClientRegistration.Builder builder = ClientRegistration.withClientRegistration(existing);
 		clientRegistrationConsumer.accept(builder);
-		addClientRegistration(builder.build(), existing.resourceId());
+		addClientRegistration(builder.build(), findResourceIdByRegistrationId(registrationId));
 	}
 
 	@Override
 	public @Nullable String findResourceIdByRegistrationId(String registrationId) {
-		Assert.hasText(registrationId, "registrationId cannot be empty");
-		StoredClientRegistration stored = loadStored(registrationId);
-		return stored != null ? stored.resourceId() : null;
+		List<String> rows = this.jdbcOperations.query(
+				"SELECT resource_id FROM mcp_client_registration WHERE registration_id = ?",
+				(rs, i) -> rs.getString("resource_id"),
+				registrationId);
+		return rows.isEmpty() ? null : rows.getFirst();
 	}
 
-	private @Nullable StoredClientRegistration loadStored(String registrationId) {
-		String json = this.redisTemplate.opsForValue().get(key(registrationId));
-		if (json == null) {
-			return null;
-		}
-		return this.jsonMapper.readValue(json, StoredClientRegistration.class);
-	}
-
-	private static String key(String registrationId) {
-		return KEY_PREFIX + registrationId;
-	}
-
-	private static StoredClientRegistration toStored(ClientRegistration reg, @Nullable String resourceId) {
+	private static StoredRegistration toStored(ClientRegistration reg) {
 		ClientRegistration.ProviderDetails provider = reg.getProviderDetails();
-		return new StoredClientRegistration(
+		return new StoredRegistration(
 				reg.getRegistrationId(),
 				reg.getClientId(),
 				reg.getClientSecret(),
@@ -91,7 +91,6 @@ public class RedisMcpClientRegistrationRepository implements McpClientRegistrati
 				reg.getRedirectUri(),
 				reg.getScopes() != null ? Set.copyOf(reg.getScopes()) : Set.of(),
 				reg.getClientName(),
-				resourceId,
 				provider.getAuthorizationUri(),
 				provider.getTokenUri(),
 				provider.getJwkSetUri(),
@@ -101,7 +100,7 @@ public class RedisMcpClientRegistrationRepository implements McpClientRegistrati
 						: Map.of());
 	}
 
-	private static ClientRegistration toClientRegistration(StoredClientRegistration stored) {
+	private static ClientRegistration toClientRegistration(StoredRegistration stored) {
 		ClientRegistration.Builder builder = ClientRegistration.withRegistrationId(stored.registrationId())
 			.clientId(stored.clientId())
 			.clientSecret(stored.clientSecret())
@@ -120,7 +119,10 @@ public class RedisMcpClientRegistrationRepository implements McpClientRegistrati
 		return builder.build();
 	}
 
-	record StoredClientRegistration(
+	private record StoredRow(@Nullable String resourceId, String json) {
+	}
+
+	record StoredRegistration(
 			String registrationId,
 			String clientId,
 			@Nullable String clientSecret,
@@ -129,7 +131,6 @@ public class RedisMcpClientRegistrationRepository implements McpClientRegistrati
 			@Nullable String redirectUri,
 			Set<String> scopes,
 			@Nullable String clientName,
-			@Nullable String resourceId,
 			String authorizationUri,
 			String tokenUri,
 			@Nullable String jwkSetUri,
