@@ -25,15 +25,9 @@ Logging purchases manually from bank/card notifications (SMS, push notifications
    - Both the DCR client (`mcp_client_registration`) and the OAuth tokens (`oauth2_authorized_client`) are persisted in **PostgreSQL 17** via `JdbcMcpClientRegistrationRepository` and `JdbcOAuth2AuthorizedClientService`.
    - On subsequent requests, `FixedPrincipalMcpHttpRequestCustomizer` attaches the Bearer token and automatically refreshes it using the stored `refresh_token` when expired.
 
-2. **Expense registration with SSE streaming:**
-   - `POST /api/expenses` is open (no auth required) and returns `text/event-stream` (`Flux<ServerSentEvent<String>>`).
-   - Events streamed in real time:
-     - `thinking` — model reasoning (`ReasoningPart`)
-     - `tool_call` — calls sent to Organizze MCP tools
-     - `tool_result` — responses returned by Organizze MCP tools
-     - `content` — final answer
-     - `error` / `done` — error or end of stream
-   - The page at `http://localhost:8080/` includes a simulator that displays these events live.
+2. **Expense registration:**
+   - `POST /api/expenses` is open (no auth required) and returns a plain-text confirmation (`text/plain`) once the LLM finishes processing the payload and calling the Organizze MCP tools.
+   - The page at `http://localhost:8080/` includes a simulator to test payloads directly from the browser.
 
 ## Stack
 
@@ -59,9 +53,8 @@ Logging purchases manually from bank/card notifications (SMS, push notifications
 ## Testing the endpoint
 
 ```bash
-curl -N -X POST http://localhost:8080/api/expenses \
+curl -X POST http://localhost:8080/api/expenses \
   -H "Content-Type: text/plain" \
-  -H "Accept: text/event-stream" \
   --data-binary $'Você garantiu 1,3% de cashback!\nCompra de R$ 22,88 em Uber Uber * Pending APROVADA.'
 ```
 

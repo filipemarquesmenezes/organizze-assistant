@@ -266,66 +266,6 @@
       background: var(--err-bg);
       color: var(--err-text);
     }
-
-    .thinking-box {
-      display: none;
-      margin-top: 12px;
-      border: 1px solid var(--border);
-      border-radius: 8px;
-      background: var(--code-bg);
-      overflow: hidden;
-    }
-
-    .thinking-box.visible {
-      display: block;
-    }
-
-    .thinking-box summary {
-      cursor: pointer;
-      padding: 8px 12px;
-      font-size: 0.82rem;
-      font-weight: 600;
-      color: var(--muted);
-      user-select: none;
-    }
-
-    .thinking-content {
-      margin: 0;
-      padding: 0 12px 12px;
-      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-      font-size: 0.8rem;
-      line-height: 1.45;
-      color: var(--muted);
-      white-space: pre-wrap;
-      word-break: break-word;
-      max-height: 240px;
-      overflow-y: auto;
-    }
-
-    .tool-entry {
-      padding: 8px 10px;
-      margin-bottom: 6px;
-      border-radius: 6px;
-      border: 1px solid var(--border);
-      background: var(--card);
-      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-      font-size: 0.78rem;
-      line-height: 1.4;
-      white-space: pre-wrap;
-      word-break: break-word;
-    }
-
-    .tool-entry:last-child {
-      margin-bottom: 0;
-    }
-
-    .tool-entry.call {
-      color: var(--text);
-    }
-
-    .tool-entry.result {
-      color: var(--muted);
-    }
   </style>
 </head>
 <body>
@@ -377,14 +317,6 @@ Compra de R$ 22,88 em Uber Uber * Pending APROVADA.</textarea>
         <button id="send-expense-btn" class="btn btn-primary" type="button">Enviar despesa</button>
         <button id="clear-expense-btn" class="btn btn-secondary" type="button">Limpar</button>
       </div>
-      <details id="thinking-box" class="thinking-box" open>
-        <summary>Thinking</summary>
-        <div id="thinking-content" class="thinking-content"></div>
-      </details>
-      <details id="tools-box" class="thinking-box" open>
-        <summary>Tool calls</summary>
-        <div id="tools-content" class="thinking-content"></div>
-      </details>
       <div id="expense-result" class="result-box" role="status" aria-live="polite"></div>
     </section>
   </main>
@@ -459,10 +391,6 @@ Compra de R$ 22,88 em Uber Uber * Pending APROVADA.</textarea>
     const payloadInput = document.getElementById('expense-payload');
     const sendExpenseBtn = document.getElementById('send-expense-btn');
     const clearExpenseBtn = document.getElementById('clear-expense-btn');
-    const thinkingBox = document.getElementById('thinking-box');
-    const thinkingContent = document.getElementById('thinking-content');
-    const toolsBox = document.getElementById('tools-box');
-    const toolsContent = document.getElementById('tools-content');
     const expenseResult = document.getElementById('expense-result');
 
     function showResult(text, ok) {
@@ -470,107 +398,35 @@ Compra de R$ 22,88 em Uber Uber * Pending APROVADA.</textarea>
       expenseResult.className = `result-box ${ok ? 'ok' : 'err'}`;
     }
 
-    function resetStreamOutput() {
-      thinkingContent.textContent = '';
-      thinkingBox.className = 'thinking-box';
-      toolsContent.innerHTML = '';
-      toolsBox.className = 'thinking-box';
+    function clearResult() {
       expenseResult.textContent = '';
       expenseResult.className = 'result-box';
-    }
-
-    function appendToolEntry(kind, text) {
-      toolsBox.className = 'thinking-box visible';
-      const entry = document.createElement('div');
-      entry.className = `tool-entry ${kind}`;
-      entry.textContent = (kind === 'call' ? '→ ' : '← ') + text;
-      toolsContent.appendChild(entry);
-      toolsContent.scrollTop = toolsContent.scrollHeight;
-    }
-
-    function handleSseEvent(eventName, rawData) {
-      let text = rawData;
-      try {
-        const parsed = JSON.parse(rawData);
-        if (typeof parsed.text === 'string') {
-          text = parsed.text;
-        }
-      } catch {
-        // Keep raw data if not JSON
-      }
-
-      if (eventName === 'thinking' && text) {
-        thinkingBox.className = 'thinking-box visible';
-        thinkingContent.textContent += text;
-        thinkingContent.scrollTop = thinkingContent.scrollHeight;
-      } else if (eventName === 'tool_call' && text) {
-        appendToolEntry('call', text);
-      } else if (eventName === 'tool_result' && text) {
-        appendToolEntry('result', text);
-      } else if (eventName === 'content' && text) {
-        expenseResult.className = 'result-box ok';
-        expenseResult.textContent += text;
-      } else if (eventName === 'error') {
-        showResult(`Erro ao enviar despesa: ${text}`, false);
-      }
     }
 
     async function sendExpense() {
       const payload = payloadInput.value.trim();
       if (!payload) {
-        resetStreamOutput();
+        clearResult();
         showResult('Informe um payload antes de enviar.', false);
         return;
       }
       sendExpenseBtn.disabled = true;
       sendExpenseBtn.textContent = 'Processando...';
-      resetStreamOutput();
+      clearResult();
       try {
         const res = await fetch('/api/expenses', {
           method: 'POST',
           headers: {
             'Content-Type': 'text/plain; charset=UTF-8',
-            'Accept': 'text/event-stream'
+            'Accept': 'text/plain'
           },
           body: payload
         });
+        const text = await res.text();
         if (!res.ok) {
-          const errText = await res.text();
-          throw new Error(errText ? `HTTP ${res.status}: ${errText}` : `HTTP ${res.status}`);
+          throw new Error(text ? `HTTP ${res.status}: ${text}` : `HTTP ${res.status}`);
         }
-        if (!res.body) {
-          throw new Error('Resposta sem stream.');
-        }
-
-        const reader = res.body.getReader();
-        const decoder = new TextDecoder('utf-8');
-        let buffer = '';
-
-        while (true) {
-          const { value, done } = await reader.read();
-          if (done) break;
-          buffer += decoder.decode(value, { stream: true });
-
-          let separatorIndex;
-          while ((separatorIndex = buffer.indexOf('\n\n')) !== -1) {
-            const rawEvent = buffer.slice(0, separatorIndex);
-            buffer = buffer.slice(separatorIndex + 2);
-
-            let eventName = 'message';
-            const dataLines = [];
-            for (const line of rawEvent.split('\n')) {
-              const cleaned = line.endsWith('\r') ? line.slice(0, -1) : line;
-              if (cleaned.startsWith('event:')) {
-                eventName = cleaned.slice(6).trim();
-              } else if (cleaned.startsWith('data:')) {
-                dataLines.push(cleaned.slice(5).trim());
-              }
-            }
-            if (dataLines.length) {
-              handleSseEvent(eventName, dataLines.join('\n'));
-            }
-          }
-        }
+        showResult(text || 'Despesa processada com sucesso.', true);
       } catch (err) {
         showResult(`Erro ao enviar despesa: ${err.message}`, false);
       } finally {
@@ -582,7 +438,7 @@ Compra de R$ 22,88 em Uber Uber * Pending APROVADA.</textarea>
     sendExpenseBtn.addEventListener('click', sendExpense);
     clearExpenseBtn.addEventListener('click', () => {
       payloadInput.value = '';
-      resetStreamOutput();
+      clearResult();
       payloadInput.focus();
     });
   </script>
