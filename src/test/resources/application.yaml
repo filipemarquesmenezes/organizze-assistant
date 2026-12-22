@@ -7,6 +7,3 @@ spring:
   sql:
     init:
       mode: always
-  ai:
-    openai:
-      api-key: test-key
