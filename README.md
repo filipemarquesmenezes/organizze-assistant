@@ -26,8 +26,8 @@ Logging purchases manually from bank/card notifications (SMS, push notifications
    - On subsequent requests, `FixedPrincipalMcpHttpRequestCustomizer` attaches the Bearer token and automatically refreshes it using the stored `refresh_token` when expired.
 
 2. **Expense registration:**
-   - `POST /api/expenses` is open (no auth required) and returns a plain-text confirmation (`text/plain`) once the LLM finishes processing the payload and calling the Organizze MCP tools.
-   - The page at `/` includes a simulator to test payloads directly from the browser.
+   - `POST /api/expenses` is open (no auth required) and streams LLM thinking, MCP tool calls/results, and the final confirmation over **Server-Sent Events** (`text/event-stream`).
+   - The page at `/` includes a simulator that renders the live stream (Thinking, Tool calls, and final result) directly in the browser.
 
 ## Stack
 

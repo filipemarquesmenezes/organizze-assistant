@@ -33,6 +33,8 @@ spring:
         chat:
           # Gemini model used to interpret purchase payloads and call Organizze MCP tools
           model: ${GEMINI_MODEL:gemini-2.5-flash}
+          # Stream thought summaries so the UI displays model reasoning alongside tool calls
+          include-thoughts: ${GEMINI_INCLUDE_THOUGHTS:true}
     mcp:
       client:
         # Use synchronous MCP clients (required by mcp-client-security-spring-boot)
