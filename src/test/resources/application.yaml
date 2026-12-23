@@ -7,3 +7,7 @@ spring:
   sql:
     init:
       mode: always
+  ai:
+    google:
+      genai:
+        api-key: test-api-key
