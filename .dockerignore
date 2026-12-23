@@ -1,0 +1,12 @@
+.git
+.gitignore
+.gradle
+.idea
+.vscode
+.env
+.env.*
+build/
+docs/
+compose.yaml
+README.md
+*.DS_Store
