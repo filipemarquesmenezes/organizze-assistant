@@ -6,6 +6,7 @@ import java.time.format.DateTimeFormatter;
 import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.ai.tool.ToolCallbackProvider;
 import org.springframework.stereotype.Service;
+import tools.jackson.databind.json.JsonMapper;
 
 /**
  * Uses the configured LLM with Organizze MCP tools to interpret incoming purchase
@@ -38,9 +39,12 @@ public class OrganizzeExpenseService {
 
 	private final ToolCallbackProvider toolCallbackProvider;
 
-	public OrganizzeExpenseService(ChatClient.Builder chatClientBuilder, ToolCallbackProvider toolCallbackProvider) {
+	public OrganizzeExpenseService(
+			ChatClient.Builder chatClientBuilder,
+			ToolCallbackProvider toolCallbackProvider,
+			JsonMapper jsonMapper) {
 		this.chatClient = chatClientBuilder.build();
-		this.toolCallbackProvider = toolCallbackProvider;
+		this.toolCallbackProvider = new GeminiToolSchemaSanitizer(jsonMapper).wrap(toolCallbackProvider);
 	}
 
 	public String registerExpensePayload(String payload) {
